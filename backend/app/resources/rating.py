@@ -1,0 +1,50 @@
+from flask_restful import Resource
+from flask import request
+from flask_jwt_extended import jwt_required,get_jwt_identity
+from backend.utils.db import db
+from backend.models.models import Rating,Order
+
+class AddRating(Resource):
+    @jwt_required()
+    def post(self):
+        user_id=get_jwt_identity()
+        data=request.get_json()
+        order_id=data.get('order_id')
+        rating=data.get('rating')
+        review_text=data.get('review_text')
+
+        if not all([order_id,rating]):
+            return {'message':'require order_id and rating'},400
+
+        order=Order.query.get(order_id)
+        if not order:
+            return {'message':'order not found'},404
+        if order.status!='delivered':
+            return {'message':'can only rate delivered orders'},409
+
+        existing=Rating.query.filter_by(order_id=order_id,user_id=int(user_id)).first()
+        if existing:
+            return {'message':'already rated this order'},409
+
+        new_rating=Rating(
+            order_id=order_id,
+            user_id=int(user_id),
+            rating=rating,
+            review_text=review_text
+        )
+        db.session.add(new_rating)
+        db.session.commit()
+
+        return {'message':'rating added successfully'},201
+
+class ViewRatings(Resource):
+    @jwt_required()
+    def get(self):
+        user_id=get_jwt_identity()
+        ratings=Rating.query.filter_by(user_id=int(user_id)).all()
+        all_ratings=[]
+        for r in ratings:
+            all_ratings.append({
+                'id':r.id,'order_id':r.order_id,'rating':r.rating,'review_text':r.review_text
+            })
+        return {'message':'here are the details','all_ratings':all_ratings},200
