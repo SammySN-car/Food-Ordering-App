@@ -1,3 +1,4 @@
+"""Imports the database object db from the backend.utils.db module. This makes the database object available for use within the auth module. The module relies on this imported object to perform database operations."""
 from backend.utils.db import db
 from flask import request
 from flask_restful import Resource
