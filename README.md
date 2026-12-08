@@ -33,7 +33,7 @@ A premium full-stack web application designed for browsing menu items, building 
 
 ## Tech Stack
 *   **Backend**: Flask, Flask-SQLAlchemy, Flask-RESTful, Flask-JWT-Extended
-*   **Frontend**: Vue 3 (Composition API), Axios, Bootstrap 5 (CDN), Chart.js
+*   **Frontend**: Vue 3 (Composition API), Axios, no CSS framework, Chart.js
 *   **Database**: SQLite
 
 ---
@@ -94,3 +94,18 @@ A premium full-stack web application designed for browsing menu items, building 
 *   `GET /admin/summary` & `GET /user/summary` - Analytics summary reports.
 *   `GET /user/export_csv` - Trigger Celery job for exporting CSV.
 *   `GET /user/export_csv/<file_name>` - Download completed CSV export.
+
+---
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest backend/tests
+```
+
+The tests use a throwaway SQLite file (`FOOD_DB_PATH`). They cover placing orders (which used to fail with a 500 on every request), quantity and price validation, forward-only order status, who may track and rate an order, and the CSV export.
+
+## Interface
+
+A kitchen pass: chilli red for actions, turmeric for orders in progress, leaf green for delivered. The menu is set like a printed menu with dotted leaders to each price, the cart is a receipt with a torn edge, and the kitchen works from a rail of tickets (placed, cooking, on the way, delivered), oldest first. Type is Big Shoulders Display for headings, Manrope for text and DM Mono for prices. Set `VITE_API_URL` if the API is not on `http://localhost:5000`, and `JWT_SECRET_KEY` for anything beyond local use.

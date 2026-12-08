@@ -21,14 +21,15 @@ app.config['MAIL_USE_SSL'] = True
 mail = Mail(app)
 
 # JWT config
-app.config['JWT_SECRET_KEY'] = 'this-is-my-secret-key'
+app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'dev-only-change-me')
 app.config['JWT_TOKEN_LOCATION'] = ['headers']
 app.config['JWT_HEADER_NAME'] = 'Authorization'
 app.config['JWT_HEADER_TYPE'] = 'Bearer'
 jwt = JWTManager(app)
 
 # Database config
-db_path = os.path.join(os.path.dirname(__file__), 'data', 'food.db')
+# FOOD_DB_PATH lets tests use a throwaway database.
+db_path = os.getenv('FOOD_DB_PATH') or os.path.join(os.path.dirname(__file__), 'data', 'food.db')
 os.makedirs(os.path.dirname(db_path), exist_ok=True)  # ensure the folder exists
 app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
 db.init_app(app)
@@ -37,7 +38,7 @@ from backend.models.models import Users, MenuItem, Order, OrderItem, Rating
 
 with app.app_context():
     db.create_all()
-    print("✅ DB created")
+    print("DB ready")
     if not Users.query.filter_by(role='admin').first():
         password_val = 'admin'
         adm = Users(
@@ -51,7 +52,7 @@ with app.app_context():
         )
         db.session.add(adm)
         db.session.commit()
-        print("✅ Admin user created")
+        print("Admin user created")
 
 # Resources
 from backend.app.resources.auth import Register, Login
@@ -69,8 +70,8 @@ api.add_resource(EditMenuItem, '/admin/edit_lot/<int:item_id>')
 api.add_resource(DeleteMenuItem, '/admin/delete_lot/<int:item_id>')
 api.add_resource(ViewMenu, '/admin/home')
 api.add_resource(ToggleAvailability, '/admin/toggle_availability/<int:item_id>')
-api.add_resource(PlaceOrder, '/user/book/<int:lot_id>')  # lot_id is dummy here to match routing structure
-api.add_resource(UpdateOrderStatus, '/user/release/<int:reservation_id>') # reservation_id is order_id for admin update
+api.add_resource(PlaceOrder, '/orders', '/user/book/<int:lot_id>')  # the second path is kept for old clients
+api.add_resource(UpdateOrderStatus, '/admin/orders/<int:order_id>/status', '/user/release/<int:order_id>')
 api.add_resource(ViewOrders, '/user/home')
 api.add_resource(TrackOrder, '/user/track_order/<int:order_id>')
 api.add_resource(AddRating, '/user/add_rating')
