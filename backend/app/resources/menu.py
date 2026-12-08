@@ -6,22 +6,33 @@ from backend.models.models import MenuItem,OrderItem
 from backend.utils.jwt_utils import admin_required
 from sqlalchemy import text
 
+CATEGORIES=['starters','main_course','desserts','beverages']
+
+
+def _menu_fields(data):
+    """Clean menu-item fields, or (None, error response)."""
+    f={k:data.get(k) for k in ('name','description','category','price','image_url','is_available')}
+    f['name']=(f['name'] or '').strip()
+    if not f['name'] or not f['category'] or f['price'] in (None,''):
+        return None,({'message':'require all details'},400)
+    if f['category'] not in CATEGORIES:
+        return None,({'message':'invalid category'},400)
+    try:
+        f['price']=int(f['price'])
+    except (TypeError,ValueError):
+        return None,({'message':'price must be a whole number'},400)
+    if f['price']<=0:
+        return None,({'message':'price must be more than 0'},400)
+    return f,None
+
 class AddMenuItem(Resource):
     @jwt_required()
     @admin_required
     def post(self):
-        data=request.get_json()
-        name=data.get('name')
-        description=data.get('description')
-        category=data.get('category')
-        price=data.get('price')
-        image_url=data.get('image_url')
-
-        if not all([name,category,price]):
-            return {'message':'require all details'},400
-
-        if category not in ['starters','main_course','desserts','beverages']:
-            return {'message':'invalid category'},400
+        f,error=_menu_fields(request.get_json() or {})
+        if error:
+            return error
+        name,description,category,price,image_url=(f[k] for k in ('name','description','category','price','image_url'))
 
         item=MenuItem(
             name=name,
@@ -39,16 +50,10 @@ class EditMenuItem(Resource):
     @jwt_required()
     @admin_required
     def put(self,item_id):
-        data=request.get_json()
-        name=data.get('name')
-        description=data.get('description')
-        category=data.get('category')
-        price=data.get('price')
-        image_url=data.get('image_url')
-        is_available=data.get('is_available')
-
-        if not all([name,category,price]):
-            return {'message':'require all details'},400
+        f,error=_menu_fields(request.get_json() or {})
+        if error:
+            return error
+        name,description,category,price,image_url,is_available=(f[k] for k in ('name','description','category','price','image_url','is_available'))
 
         item=MenuItem.query.get(item_id)
         if not item:
@@ -60,7 +65,7 @@ class EditMenuItem(Resource):
         item.price=price
         item.image_url=image_url
         if is_available is not None:
-            item.is_available=is_available
+            item.is_available=1 if is_available else 0
 
         db.session.commit()
         return {'message':'menu item updated successfully'},200

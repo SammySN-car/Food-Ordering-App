@@ -2,68 +2,82 @@ from flask_restful import Resource
 from flask import request
 from flask_jwt_extended import jwt_required,get_jwt_identity
 from backend.utils.db import db
-from backend.models.models import Order,OrderItem,MenuItem,Users
-from backend.utils.jwt_utils import admin_required
+from backend.models.models import Order,OrderItem,MenuItem,Users,Rating
+from backend.utils.jwt_utils import admin_required,user_required
 import datetime
+
+STATUSES=['placed','preparing','out_for_delivery','delivered']
+MAX_QUANTITY=20
+
 
 class PlaceOrder(Resource):
     @jwt_required()
-    def post(self):
+    @user_required
+    def post(self,lot_id=None):
+        # lot_id belongs to the old route shape (/user/book/<id>); it was not accepted,
+        # so every order failed with a 500.
         user_id=get_jwt_identity()
-        data=request.get_json()
+        data=request.get_json() or {}
         items=data.get('items')
-        delivery_address=data.get('delivery_address')
+        delivery_address=(data.get('delivery_address') or '').strip()
 
-        if not items or not delivery_address:
+        if not isinstance(items,list) or not items or not delivery_address:
             return {'message':'require items and delivery_address'},400
 
-        total_amount=0
+        quantities={}
         for item in items:
-            menu_item=MenuItem.query.get(item['menu_item_id'])
+            try:
+                item_id=int(item['menu_item_id'])
+                quantity=int(item.get('quantity',1))
+            except (KeyError,TypeError,ValueError):
+                return {'message':'each item needs a menu_item_id and a whole-number quantity'},400
+            if quantity<1:
+                return {'message':'quantities must be at least 1'},400
+            quantities[item_id]=quantities.get(item_id,0)+quantity
+        if any(q>MAX_QUANTITY for q in quantities.values()):
+            return {'message':f'at most {MAX_QUANTITY} of one dish per order'},400
+
+        total_amount=0
+        menu={}
+        for item_id,quantity in quantities.items():
+            menu_item=MenuItem.query.get(item_id)
             if not menu_item:
-                return {'message':f'item {item["menu_item_id"]} not found'},404
+                return {'message':f'item {item_id} not found'},404
             if not menu_item.is_available:
                 return {'message':f'{menu_item.name} is not available'},409
-            total_amount+=menu_item.price*item['quantity']
-
-        order_timestamp=datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            menu[item_id]=menu_item
+            total_amount+=menu_item.price*quantity
 
         order=Order(
             user_id=int(user_id),
             total_amount=total_amount,
-            order_timestamp=order_timestamp,
+            order_timestamp=datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             delivery_address=delivery_address
         )
         db.session.add(order)
         db.session.flush()
-
-        for item in items:
-            menu_item=MenuItem.query.get(item['menu_item_id'])
-            order_item=OrderItem(
-                order_id=order.id,
-                menu_item_id=item['menu_item_id'],
-                quantity=item['quantity'],
-                item_price=menu_item.price
-            )
-            db.session.add(order_item)
-
+        for item_id,quantity in quantities.items():
+            db.session.add(OrderItem(order_id=order.id,menu_item_id=item_id,quantity=quantity,item_price=menu[item_id].price))
         db.session.commit()
 
-        return {'message':'order placed successfully','order_id':order.id},201
+        return {'message':'order placed successfully','order_id':order.id,'total_amount':total_amount},201
 
 class UpdateOrderStatus(Resource):
     @jwt_required()
     @admin_required
     def put(self,order_id):
-        data=request.get_json()
+        data=request.get_json() or {}
         status=data.get('status')
 
-        if status not in ['placed','preparing','out_for_delivery','delivered']:
+        if status not in STATUSES:
             return {'message':'invalid status'},400
 
         order=Order.query.get(order_id)
         if not order:
             return {'message':'order not found'},404
+        # Orders only move forward: a delivered order cannot go back to the kitchen.
+        if STATUSES.index(status)<STATUSES.index(order.status):
+            return {'message':f'order is already {order.status.replace("_"," ")}'},409
 
         order.status=status
         if status=='delivered':
@@ -79,9 +93,10 @@ class ViewOrders(Resource):
         user=Users.query.get(int(user_id))
 
         if user.role=='admin':
-            orders=Order.query.all()
+            orders=Order.query.order_by(Order.id.desc()).all()
         else:
-            orders=Order.query.filter_by(user_id=int(user_id)).all()
+            orders=Order.query.filter_by(user_id=int(user_id)).order_by(Order.id.desc()).all()
+        rated={r.order_id:r.rating for r in Rating.query.all()}
 
         all_orders=[]
         for o in orders:
@@ -91,13 +106,16 @@ class ViewOrders(Resource):
                 menu_item=MenuItem.query.get(oi.menu_item_id)
                 order_items.append({
                     'menu_item_name':menu_item.name if menu_item else 'Unknown',
+                    'category':menu_item.category if menu_item else '',
                     'quantity':oi.quantity,'item_price':oi.item_price
                 })
             all_orders.append({
                 'id':o.id,'user_id':o.user_id,'total_amount':o.total_amount,
                 'status':o.status,'order_timestamp':o.order_timestamp,
                 'delivery_timestamp':o.delivery_timestamp,'delivery_address':o.delivery_address,
-                'items':order_items
+                'items':order_items,
+                'customer_name':o.user.full_name if o.user else '',
+                'rating':rated.get(o.id)
             })
 
         return {'message':'here are the details','all_orders':all_orders},200
@@ -106,6 +124,8 @@ class TrackOrder(Resource):
     @jwt_required()
     def get(self,order_id):
         order=Order.query.get(order_id)
-        if not order:
+        caller=Users.query.get(int(get_jwt_identity()))
+        # Customers can only track their own orders.
+        if not order or not caller or (caller.role!='admin' and caller.id!=order.user_id):
             return {'message':'order not found'},404
         return {'message':'here is the status','order_id':order.id,'status':order.status},200

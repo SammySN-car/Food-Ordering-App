@@ -8,6 +8,8 @@ def admin_required(fn):
         verify_jwt_in_request()
         claims=get_jwt_identity()
         user=Users.query.get(claims)
+        if user is None:
+            return {'message':'account not found, please log in again'},401
         if user.role!='admin':
             return {'message':'admins only'},403
         return fn(*args,**kwargs)
@@ -19,6 +21,8 @@ def user_required(fn):
         verify_jwt_in_request()
         claims=get_jwt_identity()
         user=Users.query.get(claims)
+        if user is None:
+            return {'message':'account not found, please log in again'},401
         if user.role!='user':
             return {'message':'users only'},403
         return fn(*args,**kwargs)

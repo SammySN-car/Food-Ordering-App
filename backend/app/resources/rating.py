@@ -8,7 +8,7 @@ class AddRating(Resource):
     @jwt_required()
     def post(self):
         user_id=get_jwt_identity()
-        data=request.get_json()
+        data=request.get_json() or {}
         order_id=data.get('order_id')
         rating=data.get('rating')
         review_text=data.get('review_text')
@@ -16,8 +16,16 @@ class AddRating(Resource):
         if not all([order_id,rating]):
             return {'message':'require order_id and rating'},400
 
+        try:
+            rating=int(rating)
+        except (TypeError,ValueError):
+            return {'message':'rating must be 1 to 5'},400
+        if not 1<=rating<=5:
+            return {'message':'rating must be 1 to 5'},400
+
         order=Order.query.get(order_id)
-        if not order:
+        # Only the customer who placed an order can rate it.
+        if not order or order.user_id!=int(user_id):
             return {'message':'order not found'},404
         if order.status!='delivered':
             return {'message':'can only rate delivered orders'},409

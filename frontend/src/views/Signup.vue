@@ -1,78 +1,44 @@
 <script setup>
-import axios from 'axios'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import api, { errorMessage } from '@/api/client'
+import AuthLayout from '@/components/AuthLayout.vue'
 
-const form = ref({
-    full_name: '',
-    email_id: '',
-    password: '',
-    phone: '',
-    address: '',
-    pincode: ''
-})
-const message = ref('')
-const isSuccess = ref(false)
+const form = ref({ full_name: '', email_id: '', password: '', phone: '', address: '', pincode: '' })
+const error = ref('')
+const busy = ref(false)
 const router = useRouter()
 
 const register = async () => {
-    try {
-        const response = await axios.post('http://localhost:5000/register', form.value)
-        message.value = response.data.message || 'Registration successful!'
-        isSuccess.value = true
-        setTimeout(() => {
-            router.push('/')
-        }, 1500)
-    } catch (err) {
-        message.value = err.response?.data?.message || 'Registration failed'
-        isSuccess.value = false
-    }
+  error.value = ''
+  if (!/^\d{6}$/.test(form.value.pincode)) {
+    error.value = 'Enter a 6-digit pincode.'
+    return
+  }
+  busy.value = true
+  try {
+    await api.post('/register', { ...form.value, pincode: Number(form.value.pincode) })
+    router.push({ name: 'login', query: { registered: '1' } })
+  } catch (err) {
+    error.value = err.response?.status === 409 ? 'An account with this email already exists.' : errorMessage(err)
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 
 <template>
-    <div class="container mt-5">
-        <div class="row justify-content-center">
-            <div class="col-md-6">
-                <div class="card shadow">
-                    <div class="card-body p-5">
-                        <h3 class="text-center mb-4">Food Ordering Registration</h3>
-                        <div v-if="message" class="alert" :class="isSuccess ? 'alert-success' : 'alert-danger'" role="alert">
-                            {{ message }}
-                        </div>
-                        <form @submit.prevent="register">
-                            <div class="mb-3">
-                                <label for="full_name" class="form-label">Full Name</label>
-                                <input type="text" class="form-control" id="full_name" v-model="form.full_name" required placeholder="Enter your full name">
-                            </div>
-                            <div class="mb-3">
-                                <label for="email_id" class="form-label">Email ID</label>
-                                <input type="email" class="form-control" id="email_id" v-model="form.email_id" required placeholder="Enter your email">
-                            </div>
-                            <div class="mb-3">
-                                <label for="password" class="form-label">Password</label>
-                                <input type="password" class="form-control" id="password" v-model="form.password" required placeholder="Create a password">
-                            </div>
-                            <div class="mb-3">
-                                <label for="phone" class="form-label">Phone Number</label>
-                                <input type="text" class="form-control" id="phone" v-model="form.phone" placeholder="Enter phone number">
-                            </div>
-                            <div class="mb-3">
-                                <label for="address" class="form-label">Delivery Address</label>
-                                <input type="text" class="form-control" id="address" v-model="form.address" required placeholder="Enter your delivery address">
-                            </div>
-                            <div class="mb-3">
-                                <label for="pincode" class="form-label">Pincode</label>
-                                <input type="number" class="form-control" id="pincode" v-model.number="form.pincode" required placeholder="Enter pincode">
-                            </div>
-                            <button type="submit" class="btn btn-primary w-100 py-2">Register</button>
-                        </form>
-                        <div class="text-center mt-3">
-                            <p>Already have an account? <router-link to="/" class="link-primary text-decoration-none">Login here</router-link></p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+  <AuthLayout title="Create an account" lead="Your address becomes the default for deliveries.">
+    <form class="stack-form" @submit.prevent="register">
+      <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
+      <label class="field"><span class="field-label">Full name</span><input v-model.trim="form.full_name" class="input" autocomplete="name" required /></label>
+      <label class="field"><span class="field-label">Email</span><input v-model.trim="form.email_id" class="input" type="email" autocomplete="email" required /></label>
+      <label class="field"><span class="field-label">Phone <span class="muted">(optional)</span></span><input v-model.trim="form.phone" class="input" type="tel" autocomplete="tel" /></label>
+      <label class="field"><span class="field-label">Password</span><input v-model="form.password" class="input" type="password" autocomplete="new-password" minlength="4" required /></label>
+      <label class="field"><span class="field-label">Delivery address</span><input v-model.trim="form.address" class="input" autocomplete="street-address" required /></label>
+      <label class="field"><span class="field-label">Pincode</span><input v-model.trim="form.pincode" class="input mono" inputmode="numeric" maxlength="6" autocomplete="postal-code" required /></label>
+      <button class="btn btn-primary btn-block" type="submit" :disabled="busy">{{ busy ? 'Creating…' : 'Create account' }}</button>
+    </form>
+    <p class="muted" style="margin-top: 20px">Already have an account? <router-link to="/">Sign in</router-link></p>
+  </AuthLayout>
 </template>
