@@ -10,6 +10,7 @@ from backend.models.models import Users
 class Register(Resource):
     """Handles user registration via a POST request, retrieving full_name, email_id, password, and other details from the request body. It validates that full_name, email_id, password, address, and pincode are present, and checks if a user with the provided email_id already exists. If validation passes and the user is unique, it hashes the password and commits the new user record to the database."""
     def post(self):
+        """Receives user details from the request body. It validates that full_name, email_id, password, address, and pincode are provided, returning a 400 error if any are missing. If no user exists with the provided email_id, it hashes the password, creates a new Users record, saves it to the database, and returns a 201 success message."""
         data=request.get_json()
         full_name=data.get('full_name')
         email_id=data.get('email_id')
