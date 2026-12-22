@@ -4,6 +4,7 @@ from flask_jwt_extended import jwt_required,get_jwt_identity
 from backend.utils.db import db
 from backend.models.models import Order,OrderItem,MenuItem,Users,Rating,OrderStatusEvent
 from backend.utils.jwt_utils import admin_required,user_required
+from backend.utils.pagination import page_args,paginate
 import datetime
 
 STATUSES=['placed','preparing','out_for_delivery','delivered']
@@ -99,11 +100,25 @@ class ViewOrders(Resource):
         user_id=get_jwt_identity()
         user=Users.query.get(int(user_id))
 
-        if user.role=='admin':
-            orders=Order.query.order_by(Order.id.desc()).all()
+        query=Order.query if user.role=='admin' else Order.query.filter_by(user_id=int(user_id))
+        status=request.args.get('status')
+        if status:
+            wanted=status.split(',')
+            if any(w not in STATUSES for w in wanted):
+                return {'message':'invalid status'},400
+            query=query.filter(Order.status.in_(wanted))
+        query=query.order_by(Order.id.desc())
+
+        page,per_page,error=page_args(request.args)
+        if error:
+            return error
+        meta={}
+        if page:
+            orders,meta=paginate(query,page,per_page)
         else:
-            orders=Order.query.filter_by(user_id=int(user_id)).order_by(Order.id.desc()).all()
-        rated={r.order_id:r.rating for r in Rating.query.all()}
+            orders=query.all()
+        ids=[o.id for o in orders]
+        rated={r.order_id:r.rating for r in Rating.query.filter(Rating.order_id.in_(ids))}
 
         all_orders=[]
         for o in orders:
@@ -121,7 +136,7 @@ class ViewOrders(Resource):
                 'rating':rated.get(o.id)
             })
 
-        return {'message':'here are the details','all_orders':all_orders},200
+        return {'message':'here are the details','all_orders':all_orders,**meta},200
 
 class TrackOrder(Resource):
     @jwt_required()
