@@ -4,18 +4,22 @@ from flask_jwt_extended import jwt_required
 from backend.utils.db import db
 from backend.models.models import MenuItem,OrderItem
 from backend.utils.jwt_utils import admin_required
+from backend.utils.request_data import json_body,optional_text,text_field
 from sqlalchemy import text
 
 CATEGORIES=['starters','main_course','desserts','beverages']
+SORTABLE={'name':MenuItem.name,'price':MenuItem.price,'id':MenuItem.id}
 
 
 def _menu_fields(data):
     """Clean menu-item fields, or (None, error response)."""
-    f={k:data.get(k) for k in ('name','description','category','price','image_url','is_available')}
-    f['name']=(f['name'] or '').strip()
+    f={k:data.get(k) for k in ('category','price','is_available')}
+    f['name']=text_field(data,'name')
+    f['description']=optional_text(data,'description')
+    f['image_url']=optional_text(data,'image_url')
     if not f['name'] or not f['category'] or f['price'] in (None,''):
         return None,({'message':'require all details'},400)
-    if f['category'] not in CATEGORIES:
+    if not isinstance(f['category'],str) or f['category'] not in CATEGORIES:
         return None,({'message':'invalid category'},400)
     try:
         f['price']=int(f['price'])
@@ -25,21 +29,23 @@ def _menu_fields(data):
         return None,({'message':'price must be more than 0'},400)
     return f,None
 
+
+def _item_dict(item):
+    return {k:getattr(item,k) for k in ('id','name','description','category','price','image_url','is_available')}
+
 class AddMenuItem(Resource):
     @jwt_required()
     @admin_required
     def post(self):
-        f,error=_menu_fields(request.get_json() or {})
+        f,error=_menu_fields(json_body())
         if error:
             return error
-        name,description,category,price,image_url=(f[k] for k in ('name','description','category','price','image_url'))
-
         item=MenuItem(
-            name=name,
-            description=description,
-            category=category,
-            price=price,
-            image_url=image_url
+            name=f['name'],
+            description=f['description'],
+            category=f['category'],
+            price=f['price'],
+            image_url=f['image_url']
         )
         db.session.add(item)
         db.session.commit()
@@ -50,22 +56,17 @@ class EditMenuItem(Resource):
     @jwt_required()
     @admin_required
     def put(self,item_id):
-        f,error=_menu_fields(request.get_json() or {})
+        f,error=_menu_fields(json_body())
         if error:
             return error
-        name,description,category,price,image_url,is_available=(f[k] for k in ('name','description','category','price','image_url','is_available'))
-
         item=MenuItem.query.get(item_id)
         if not item:
             return {'message':'item not found'},404
 
-        item.name=name
-        item.description=description
-        item.category=category
-        item.price=price
-        item.image_url=image_url
-        if is_available is not None:
-            item.is_available=1 if is_available else 0
+        for k in ('name','description','category','price','image_url'):
+            setattr(item,k,f[k])
+        if f['is_available'] is not None:
+            item.is_available=1 if f['is_available'] else 0
 
         db.session.commit()
         return {'message':'menu item updated successfully'},200
@@ -76,8 +77,7 @@ class EditMenuItem(Resource):
         item=MenuItem.query.get(item_id)
         if not item:
             return {'message':'item not found'},404
-        item_details={'id':item.id,'name':item.name,'description':item.description,'category':item.category,'price':item.price,'image_url':item.image_url,'is_available':item.is_available}
-        return {'message':'here are the details','item_details':item_details},200
+        return {'message':'here are the details','item_details':_item_dict(item)},200
 
 class DeleteMenuItem(Resource):
     @jwt_required()
@@ -88,13 +88,15 @@ class DeleteMenuItem(Resource):
             JOIN ORDERS o ON oi.order_id=o.id
             WHERE oi.menu_item_id=:mid AND o.status!='delivered'
         """)
-        result=db.session.execute(active,{'mid':item_id})
-        count=dict(result.fetchone()._mapping)['cnt']
-        if count>0:
+        if db.session.execute(active,{'mid':item_id}).scalar()>0:
             return {'message':'Cannot delete because item is in active orders'},409
         obj=MenuItem.query.filter_by(id=item_id).first()
         if not obj:
             return {'message':'item not found'},404
+        # Deleting cascades to ORDER_ITEM, which would strip the dish out of past orders and reports.
+        if OrderItem.query.filter_by(menu_item_id=item_id).first():
+            return {'message':f'{obj.name} is part of past orders, so deleting it would erase it from their '
+                               'history. Switch it off instead.'},409
         db.session.delete(obj)
         db.session.commit()
         return {'message':'menu item deleted successfully'},200
@@ -102,13 +104,29 @@ class DeleteMenuItem(Resource):
 class ViewMenu(Resource):
     @jwt_required()
     def get(self):
-        items=MenuItem.query.all()
-        all_items=[]
-        for i in items:
-            all_items.append({
-                'id':i.id,'name':i.name,'description':i.description,'category':i.category,
-                'price':i.price,'image_url':i.image_url,'is_available':i.is_available
-            })
+        args=request.args
+        query=MenuItem.query
+        category=args.get('category')
+        if category:
+            if category not in CATEGORIES:
+                return {'message':'invalid category'},400
+            query=query.filter_by(category=category)
+        available=args.get('available')
+        if available is not None:
+            if available.lower() not in ('1','0','true','false'):
+                return {'message':'available must be true or false'},400
+            query=query.filter_by(is_available=1 if available.lower() in ('1','true') else 0)
+        q=(args.get('q') or '').strip()
+        if q:
+            pattern=f'%{q}%'
+            query=query.filter(MenuItem.name.ilike(pattern)|MenuItem.description.ilike(pattern))
+        sort=args.get('sort')
+        if sort:
+            column=SORTABLE.get(sort.lstrip('-'))
+            if column is None:
+                return {'message':f"sort must be one of {', '.join(SORTABLE)}, optionally prefixed with -"},400
+            query=query.order_by(column.desc() if sort.startswith('-') else column.asc(),MenuItem.id)
+        all_items=[_item_dict(i) for i in query.all()]
         return {'message':'here are the details','all_items':all_items},200
 
 class ToggleAvailability(Resource):

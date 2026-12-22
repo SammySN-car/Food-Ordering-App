@@ -58,7 +58,7 @@ async function remove(item) {
     confirmId.value = null
     await load()
   } catch (err) {
-    error.value = err.response?.status === 409 ? `${item.name} is in orders that aren't delivered yet. Switch it off instead.` : errorMessage(err)
+    error.value = errorMessage(err)
     confirmId.value = null
   }
 }

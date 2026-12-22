@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 120
+extend-exclude = ["frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# run.py registers models and routes after the app and db exist.
+"backend/run.py" = ["E402"]
+# Tests import fixtures by name and set FOOD_DB_PATH before importing the app.
+"backend/tests/*" = ["E402", "E501", "F811"]

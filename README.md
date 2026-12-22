@@ -14,7 +14,7 @@ A premium full-stack web application designed for browsing menu items, building 
 ### 2. Menu Catalog Management (Admin)
 *   **CRUD Operations**: Full create, edit, and delete support for menu items (name, description, price, category, image_url).
 *   **Availability Toggle**: Easy status toggle to mark items as available or unavailable in the user feed.
-*   **Delete Restrictions**: Prevents deleting menu items that are part of active, non-delivered orders.
+*   **Delete Restrictions**: Only dishes that were never ordered can be deleted, so past orders and reports keep their items. Switch a dish off to take it off the menu.
 
 ### 3. Kitchen Queue Management (Admin)
 *   **Status Progression**: Progressive status update control for active orders (Placed → Preparing → Out for Delivery → Delivered).
@@ -95,17 +95,29 @@ A premium full-stack web application designed for browsing menu items, building 
 *   `GET /user/export_csv` - Trigger Celery job for exporting CSV.
 *   `GET /user/export_csv/<file_name>` - Download completed CSV export.
 
+### Filtering, paging and admin tools
+*   `GET /admin/home?category=desserts&available=true&q=chai&sort=-price` - All filters are optional. `sort` is `name`, `price` or `id`; a leading `-` sorts descending.
+*   `GET /user/home?status=placed,preparing&page=1&per_page=20` - Filter order history by status and page it. Paged responses add `page`, `per_page`, `total` and `pages`; without `page`/`per_page` every order is returned as before.
+*   `GET /user/track_order/<id>` - Also returns `history`: each status the order reached and when.
+*   `GET /admin/users?q=name-or-email&page=1` - Admin only. Registered customers with `order_count` and delivered `total_spent`.
+*   `GET /health` - No login. Returns 200 when the database answers, 503 otherwise.
+
+Emails are matched case-insensitively at signup and login. After 5 failed logins in 15 minutes for one email from one address, `/login` returns 429 with a `Retry-After` header; a successful login resets the count.
+
 ---
 
 ## Tests
 
 ```bash
-pip install pytest
+pip install -r backend/requirements.txt pytest ruff
 python -m pytest backend/tests
+ruff check .
 ```
 
-The tests use a throwaway SQLite file (`FOOD_DB_PATH`). They cover placing orders (which used to fail with a 500 on every request), quantity and price validation, forward-only order status, who may track and rate an order, and the CSV export.
+CI (`.github/workflows/ci.yml`) runs the lint and tests, and builds the frontend, on every push and pull request.
+
+The tests use a throwaway SQLite file (`FOOD_DB_PATH`). They cover placing orders (which used to fail with a 500 on every request), quantity and price validation, forward-only order status, who may track and rate an order, the CSV export, and (in `test_features.py`) menu filters, order paging, status history, the users list, signup validation, login throttling and `/health`. `test_hardening.py` covers malformed request bodies, the order list's query count, deleting dishes with order history, and atomic CSV exports.
 
 ## Interface
 
-A kitchen pass: chilli red for actions, turmeric for orders in progress, leaf green for delivered. The menu is set like a printed menu with dotted leaders to each price, the cart is a receipt with a torn edge, and the kitchen works from a rail of tickets (placed, cooking, on the way, delivered), oldest first. Type is Big Shoulders Display for headings, Manrope for text and DM Mono for prices. Set `VITE_API_URL` if the API is not on `http://localhost:5000`, and `JWT_SECRET_KEY` for anything beyond local use.
+A kitchen pass: chilli red for actions, turmeric for orders in progress, leaf green for delivered. The menu is set like a printed menu with dotted leaders to each price, the cart is a receipt with a torn edge, and the kitchen works from a rail of tickets (placed, cooking, on the way, delivered), oldest first. Type is Big Shoulders Display for headings, Manrope for text and DM Mono for prices. Set `VITE_API_URL` if the API is not on `http://localhost:5000`, and `JWT_SECRET_KEY` for anything beyond local use. `FOOD_DB_PATH` moves the SQLite file; see `backend/.env.example` and `frontend/.env.example`.
