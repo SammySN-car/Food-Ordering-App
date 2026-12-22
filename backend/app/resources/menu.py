@@ -7,6 +7,7 @@ from backend.utils.jwt_utils import admin_required
 from sqlalchemy import text
 
 CATEGORIES=['starters','main_course','desserts','beverages']
+SORTABLE={'name':MenuItem.name,'price':MenuItem.price,'id':MenuItem.id}
 
 
 def _menu_fields(data):
@@ -96,7 +97,29 @@ class DeleteMenuItem(Resource):
 class ViewMenu(Resource):
     @jwt_required()
     def get(self):
-        all_items=[_item_dict(i) for i in MenuItem.query.all()]
+        args=request.args
+        query=MenuItem.query
+        category=args.get('category')
+        if category:
+            if category not in CATEGORIES:
+                return {'message':'invalid category'},400
+            query=query.filter_by(category=category)
+        available=args.get('available')
+        if available is not None:
+            if available.lower() not in ('1','0','true','false'):
+                return {'message':'available must be true or false'},400
+            query=query.filter_by(is_available=1 if available.lower() in ('1','true') else 0)
+        q=(args.get('q') or '').strip()
+        if q:
+            pattern=f'%{q}%'
+            query=query.filter(MenuItem.name.ilike(pattern)|MenuItem.description.ilike(pattern))
+        sort=args.get('sort')
+        if sort:
+            column=SORTABLE.get(sort.lstrip('-'))
+            if column is None:
+                return {'message':f"sort must be one of {', '.join(SORTABLE)}, optionally prefixed with -"},400
+            query=query.order_by(column.desc() if sort.startswith('-') else column.asc(),MenuItem.id)
+        all_items=[_item_dict(i) for i in query.all()]
         return {'message':'here are the details','all_items':all_items},200
 
 class ToggleAvailability(Resource):

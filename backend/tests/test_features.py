@@ -53,3 +53,29 @@ def test_bad_paging_and_status_filters_are_rejected(client):
     user = customer(client, 'a@example.com')
     for query in ('page=0', 'page=x', 'per_page=500', 'status=lost'):
         assert client.get(f'/user/home?{query}', headers=user).status_code == 400, query
+
+
+def test_menu_can_be_filtered_searched_and_sorted(client, admin):
+    dish(client, admin, 'Paneer Tikka', 220)
+    dish(client, admin, 'Masala Chai', 40)
+    soup = dish(client, admin, 'Tomato Soup', 120)
+    client.put(f'/admin/toggle_availability/{soup}', headers=admin)
+    client.post('/admin/add_lot', headers=admin, json={'name': 'Kulfi', 'category': 'desserts', 'price': 90, 'description': 'saffron'})
+    user = customer(client, 'a@example.com')
+
+    def names(query):
+        res = client.get(f'/admin/home?{query}', headers=user)
+        assert res.status_code == 200, res.get_json()
+        return [i['name'] for i in res.get_json()['all_items']]
+
+    assert len(names('')) == 4
+    assert names('category=desserts') == ['Kulfi']
+    assert 'Tomato Soup' not in names('available=true') and names('available=0') == ['Tomato Soup']
+    assert names('q=chai') == ['Masala Chai'] and names('q=SAFFRON') == ['Kulfi']
+    assert names('sort=price') == ['Masala Chai', 'Kulfi', 'Tomato Soup', 'Paneer Tikka']
+    assert names('sort=-price&category=starters&available=1') == ['Paneer Tikka', 'Masala Chai']
+
+
+def test_bad_menu_filters_are_rejected(client, admin):
+    for query in ('category=snacks', 'available=maybe', 'sort=calories'):
+        assert client.get(f'/admin/home?{query}', headers=admin).status_code == 400, query
