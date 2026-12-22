@@ -130,3 +130,34 @@ def test_failed_login_tracking_is_bounded(client, monkeypatch):
     for i in range(200):
         client.post('/login', json={'email_id': f'nobody{i}@example.com', 'password': 'x'})
     assert len(auth._failed_logins) <= 51
+
+
+def test_failed_export_keeps_the_previous_file(client, admin, tmp_path, monkeypatch):
+    from backend.app.resources import summary
+    monkeypatch.setattr(summary, 'EXPORTS_DIR', str(tmp_path))
+    user = customer(client, 'a@example.com')
+    client.post('/orders', headers=user, json={'items': [{'menu_item_id': dish(client, admin)}], 'delivery_address': 'x'})
+    name = client.get('/user/export_csv', headers=user).get_json()['file_name']
+    before = (tmp_path / name).read_bytes()
+    assert b'Paneer Tikka' in before
+
+    real_writer = summary.csv.writer
+
+    def failing_writer(fh):
+        w = real_writer(fh)
+
+        class Writer:
+            calls = 0
+
+            def writerow(self, row):
+                Writer.calls += 1
+                if Writer.calls > 1:
+                    raise RuntimeError('disk full')
+                w.writerow(row)
+        return Writer()
+    monkeypatch.setattr(summary.csv, 'writer', failing_writer)
+    with pytest.raises(RuntimeError):
+        summary.write_export(name.split('_')[1])
+    # Used to truncate the file in place, leaving a header-only CSV for the next download.
+    assert (tmp_path / name).read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == [name]
