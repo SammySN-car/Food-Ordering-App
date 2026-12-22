@@ -69,7 +69,7 @@ class UserSummary(Resource):
         orders = Order.query.filter_by(user_id=int(user_id)).all()
         total_orders = len(orders)
         total_spent = sum(o.total_amount for o in orders if o.status == 'delivered')
-        
+
         ratings = Rating.query.filter_by(user_id=int(user_id)).all()
         avg_rating = sum(r.rating for r in ratings) / len(ratings) if ratings else 0
 
@@ -122,7 +122,7 @@ class CSVDownload(Resource):
 
         if file_name != expected_file:
             return {"message": "You are not authenticated for this file"}, 403
-        
+
         file_path = os.path.join(EXPORTS_DIR, expected_file)
 
         if os.path.exists(file_path):

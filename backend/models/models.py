@@ -19,7 +19,8 @@ class MenuItem(db.Model):
     id=db.Column(db.Integer,primary_key=True,autoincrement=True)
     name=db.Column(db.String,nullable=False)
     description=db.Column(db.String)
-    category=db.Column(db.String,db.CheckConstraint("category in ('starters','main_course','desserts','beverages')"),nullable=False)
+    category=db.Column(db.String,db.CheckConstraint("category in ('starters','main_course','desserts','beverages')"),
+                       nullable=False)
     price=db.Column(db.Integer,nullable=False)
     image_url=db.Column(db.String)
     is_available=db.Column(db.Integer,nullable=False,default=1)
@@ -31,7 +32,8 @@ class Order(db.Model):
     id=db.Column(db.Integer,primary_key=True,autoincrement=True)
     user_id=db.Column(db.Integer,db.ForeignKey('USERS.id',ondelete='CASCADE'),nullable=False)
     total_amount=db.Column(db.Integer,nullable=False)
-    status=db.Column(db.String,db.CheckConstraint("status in ('placed','preparing','out_for_delivery','delivered')"),nullable=False,default='placed')
+    status=db.Column(db.String,db.CheckConstraint("status in ('placed','preparing','out_for_delivery','delivered')"),
+                     nullable=False,default='placed')
     order_timestamp=db.Column(db.String,nullable=False)
     delivery_timestamp=db.Column(db.String)
     delivery_address=db.Column(db.String,nullable=False)
