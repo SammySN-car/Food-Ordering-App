@@ -132,3 +132,8 @@ def test_repeated_failed_logins_are_throttled(client):
     blocked = client.post('/login', json={'email_id': 'locked@example.com', 'password': 'pw'})
     assert blocked.status_code == 429 and int(blocked.headers['Retry-After']) > 0
     assert client.post('/login', json={'email_id': 'other@example.com', 'password': 'x'}).status_code == 401  # others unaffected
+
+
+def test_health_needs_no_login(client):
+    res = client.get('/health')
+    assert res.status_code == 200 and res.get_json() == {'status': 'ok', 'database': 'ok'}

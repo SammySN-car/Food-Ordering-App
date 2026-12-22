@@ -4,6 +4,8 @@ from flask_restful import Api
 from flask_jwt_extended import JWTManager
 from backend.utils.db import db
 import os
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.security import generate_password_hash
 
 app = Flask(__name__)
@@ -67,6 +69,15 @@ api.add_resource(AdminUsers, '/admin/users')
 api.add_resource(UserSummary, '/user/summary')
 api.add_resource(CSVExport, '/user/export_csv')
 api.add_resource(CSVDownload, '/user/export_csv/<string:file_name>')
+
+@app.get('/health')
+def health():
+    try:
+        db.session.execute(text('SELECT 1'))
+    except SQLAlchemyError:
+        return {'status': 'error', 'database': 'unreachable'}, 503
+    return {'status': 'ok', 'database': 'ok'}, 200
+
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
