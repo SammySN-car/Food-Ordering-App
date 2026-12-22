@@ -45,6 +45,7 @@ from backend.app.resources.menu import AddMenuItem, EditMenuItem, DeleteMenuItem
 from backend.app.resources.order import PlaceOrder, UpdateOrderStatus, ViewOrders, TrackOrder
 from backend.app.resources.rating import AddRating, ViewRatings
 from backend.app.resources.summary import AdminSummary, UserSummary, CSVExport, CSVDownload
+from backend.app.resources.users import AdminUsers
 
 api = Api(app)
 
@@ -62,6 +63,7 @@ api.add_resource(TrackOrder, '/user/track_order/<int:order_id>')
 api.add_resource(AddRating, '/user/add_rating')
 api.add_resource(ViewRatings, '/user/ratings')
 api.add_resource(AdminSummary, '/admin/summary')
+api.add_resource(AdminUsers, '/admin/users')
 api.add_resource(UserSummary, '/user/summary')
 api.add_resource(CSVExport, '/user/export_csv')
 api.add_resource(CSVDownload, '/user/export_csv/<string:file_name>')

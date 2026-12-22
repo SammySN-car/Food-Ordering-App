@@ -79,3 +79,31 @@ def test_menu_can_be_filtered_searched_and_sorted(client, admin):
 def test_bad_menu_filters_are_rejected(client, admin):
     for query in ('category=snacks', 'available=maybe', 'sort=calories'):
         assert client.get(f'/admin/home?{query}', headers=admin).status_code == 400, query
+
+
+def test_admin_sees_registered_users_with_their_totals(client, admin):
+    item = dish(client, admin, price=100)
+    alice = customer(client, 'alice@example.com')
+    customer(client, 'bob@example.com')
+    delivered = place(client, alice, item, 2)
+    place(client, alice, item)
+    client.put(f'/admin/orders/{delivered}/status', headers=admin, json={'status': 'delivered'})
+
+    res = client.get('/admin/users', headers=admin)
+    assert res.status_code == 200
+    users = {u['email_id']: u for u in res.get_json()['users']}
+    assert set(users) == {'alice@example.com', 'bob@example.com'}  # the admin is not listed
+    assert (users['alice@example.com']['order_count'], users['alice@example.com']['total_spent']) == (2, 200)
+    assert (users['bob@example.com']['order_count'], users['bob@example.com']['total_spent']) == (0, 0)
+    assert all('password' not in u for u in users.values())
+
+    found = client.get('/admin/users?q=BOB', headers=admin).get_json()['users']
+    assert [u['email_id'] for u in found] == ['bob@example.com']
+    paged = client.get('/admin/users?page=2&per_page=1', headers=admin).get_json()
+    assert paged['total'] == 2 and [u['email_id'] for u in paged['users']] == ['bob@example.com']
+
+
+def test_only_the_admin_can_list_users(client):
+    user = customer(client, 'a@example.com')
+    assert client.get('/admin/users', headers=user).status_code == 403
+    assert client.get('/admin/users').status_code == 401
