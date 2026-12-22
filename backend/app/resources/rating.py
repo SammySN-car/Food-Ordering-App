@@ -1,21 +1,25 @@
 from flask_restful import Resource
-from flask import request
 from flask_jwt_extended import jwt_required,get_jwt_identity
 from backend.utils.db import db
 from backend.models.models import Rating,Order
+from backend.utils.request_data import json_body,optional_text
 
 class AddRating(Resource):
     @jwt_required()
     def post(self):
         user_id=get_jwt_identity()
-        data=request.get_json() or {}
+        data=json_body()
         order_id=data.get('order_id')
         rating=data.get('rating')
-        review_text=data.get('review_text')
+        review_text=optional_text(data,'review_text')
 
         if not all([order_id,rating]):
             return {'message':'require order_id and rating'},400
 
+        try:
+            order_id=int(order_id)
+        except (TypeError,ValueError):
+            return {'message':'order_id must be a whole number'},400
         try:
             rating=int(rating)
         except (TypeError,ValueError):

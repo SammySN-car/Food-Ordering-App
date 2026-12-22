@@ -5,6 +5,7 @@ from backend.utils.db import db
 from backend.models.models import Order,OrderItem,MenuItem,Users,Rating,OrderStatusEvent
 from backend.utils.jwt_utils import admin_required,user_required
 from backend.utils.pagination import page_args,paginate
+from backend.utils.request_data import json_body,text_field
 import datetime
 
 STATUSES=['placed','preparing','out_for_delivery','delivered']
@@ -21,9 +22,9 @@ class PlaceOrder(Resource):
     def post(self,lot_id=None):
         # lot_id comes from the old /user/book/<id> route and is ignored.
         user_id=get_jwt_identity()
-        data=request.get_json() or {}
+        data=json_body()
         items=data.get('items')
-        delivery_address=(data.get('delivery_address') or '').strip()
+        delivery_address=text_field(data,'delivery_address')
 
         if not isinstance(items,list) or not items or not delivery_address:
             return {'message':'require items and delivery_address'},400
@@ -71,10 +72,9 @@ class UpdateOrderStatus(Resource):
     @jwt_required()
     @admin_required
     def put(self,order_id):
-        data=request.get_json() or {}
-        status=data.get('status')
+        status=json_body().get('status')
 
-        if status not in STATUSES:
+        if not isinstance(status,str) or status not in STATUSES:
             return {'message':'invalid status'},400
 
         order=Order.query.get(order_id)

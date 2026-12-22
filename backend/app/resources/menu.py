@@ -4,6 +4,7 @@ from flask_jwt_extended import jwt_required
 from backend.utils.db import db
 from backend.models.models import MenuItem
 from backend.utils.jwt_utils import admin_required
+from backend.utils.request_data import json_body,optional_text,text_field
 from sqlalchemy import text
 
 CATEGORIES=['starters','main_course','desserts','beverages']
@@ -12,11 +13,13 @@ SORTABLE={'name':MenuItem.name,'price':MenuItem.price,'id':MenuItem.id}
 
 def _menu_fields(data):
     """Clean menu-item fields, or (None, error response)."""
-    f={k:data.get(k) for k in ('name','description','category','price','image_url','is_available')}
-    f['name']=(f['name'] or '').strip()
+    f={k:data.get(k) for k in ('category','price','is_available')}
+    f['name']=text_field(data,'name')
+    f['description']=optional_text(data,'description')
+    f['image_url']=optional_text(data,'image_url')
     if not f['name'] or not f['category'] or f['price'] in (None,''):
         return None,({'message':'require all details'},400)
-    if f['category'] not in CATEGORIES:
+    if not isinstance(f['category'],str) or f['category'] not in CATEGORIES:
         return None,({'message':'invalid category'},400)
     try:
         f['price']=int(f['price'])
@@ -34,7 +37,7 @@ class AddMenuItem(Resource):
     @jwt_required()
     @admin_required
     def post(self):
-        f,error=_menu_fields(request.get_json() or {})
+        f,error=_menu_fields(json_body())
         if error:
             return error
         item=MenuItem(
@@ -53,7 +56,7 @@ class EditMenuItem(Resource):
     @jwt_required()
     @admin_required
     def put(self,item_id):
-        f,error=_menu_fields(request.get_json() or {})
+        f,error=_menu_fields(json_body())
         if error:
             return error
         item=MenuItem.query.get(item_id)

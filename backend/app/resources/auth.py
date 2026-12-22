@@ -8,6 +8,7 @@ import re
 import time
 from flask_jwt_extended import create_access_token
 from backend.models.models import Users
+from backend.utils.request_data import json_body,optional_text,text_field
 
 EMAIL_RE=re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 LOGIN_MAX_FAILURES=5
@@ -33,12 +34,12 @@ def _recent_failures(key,now):
 class Register(Resource):
     def post(self):
         """Create a customer account: 400 on missing or invalid fields, 409 if the email is taken."""
-        data=request.get_json(silent=True) or {}
-        full_name=(data.get('full_name') or '').strip()
-        email_id=(data.get('email_id') or '').strip()
-        password=data.get('password')
-        phone=data.get('phone')
-        address=(data.get('address') or '').strip()
+        data=json_body()
+        full_name=text_field(data,'full_name')
+        email_id=text_field(data,'email_id')
+        password=data.get('password') if isinstance(data.get('password'),str) else ''
+        phone=optional_text(data,'phone')
+        address=text_field(data,'address')
         pincode=data.get('pincode')
 
         if not all([full_name,email_id,password,address,pincode]):
@@ -66,9 +67,9 @@ class Register(Resource):
 
 class Login(Resource):
     def post(self):
-        data=request.get_json(silent=True) or {}
-        email_id=(data.get('email_id') or '').strip()
-        password=data.get('password')
+        data=json_body()
+        email_id=text_field(data,'email_id')
+        password=data.get('password') if isinstance(data.get('password'),str) else ''
 
         if not all([email_id,password]):
             return {'message':'require all details'},400
