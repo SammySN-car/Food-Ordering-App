@@ -18,10 +18,14 @@ os.makedirs(os.path.dirname(db_path), exist_ok=True)
 app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{db_path}'
 db.init_app(app)
 
-from backend.models.models import Users, MenuItem, Order, OrderItem, Rating
+from backend.models.models import Users
 
 with app.app_context():
     db.create_all()
+    # create_all skips tables that already exist, so add any index an older database lacks.
+    for table in db.metadata.sorted_tables:
+        for index in table.indexes:
+            index.create(db.engine, checkfirst=True)
     if not Users.query.filter_by(role='admin').first():
         adm = Users(
             full_name='ADMIN',

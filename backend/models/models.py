@@ -39,6 +39,11 @@ class Order(db.Model):
     order_items=db.relationship('OrderItem',backref='order',cascade='all,delete')
     ratings=db.relationship('Rating',backref='order',cascade='all,delete')
 
+    __table_args__=(
+        db.Index('ix_orders_user_id','user_id'),
+        db.Index('ix_orders_status','status'),
+    )
+
 class OrderItem(db.Model):
     __tablename__='ORDER_ITEM'
     id=db.Column(db.Integer,primary_key=True,autoincrement=True)
@@ -47,6 +52,11 @@ class OrderItem(db.Model):
     quantity=db.Column(db.Integer,nullable=False,default=1)
     item_price=db.Column(db.Integer,nullable=False)
 
+    __table_args__=(
+        db.Index('ix_order_item_order_id','order_id'),
+        db.Index('ix_order_item_menu_item_id','menu_item_id'),
+    )
+
 class Rating(db.Model):
     __tablename__='RATING'
     id=db.Column(db.Integer,primary_key=True,autoincrement=True)
@@ -54,3 +64,8 @@ class Rating(db.Model):
     user_id=db.Column(db.Integer,db.ForeignKey('USERS.id',ondelete='CASCADE'),nullable=False)
     rating=db.Column(db.Integer,db.CheckConstraint("rating >= 1 and rating <= 5"),nullable=False)
     review_text=db.Column(db.String)
+
+    __table_args__=(
+        db.Index('ix_rating_order_id','order_id'),
+        db.Index('ix_rating_user_id','user_id'),
+    )
