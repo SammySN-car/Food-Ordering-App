@@ -14,7 +14,7 @@ A premium full-stack web application designed for browsing menu items, building 
 ### 2. Menu Catalog Management (Admin)
 *   **CRUD Operations**: Full create, edit, and delete support for menu items (name, description, price, category, image_url).
 *   **Availability Toggle**: Easy status toggle to mark items as available or unavailable in the user feed.
-*   **Delete Restrictions**: Prevents deleting menu items that are part of active, non-delivered orders.
+*   **Delete Restrictions**: Only dishes that were never ordered can be deleted, so past orders and reports keep their items. Switch a dish off to take it off the menu.
 
 ### 3. Kitchen Queue Management (Admin)
 *   **Status Progression**: Progressive status update control for active orders (Placed → Preparing → Out for Delivery → Delivered).
@@ -102,18 +102,21 @@ A premium full-stack web application designed for browsing menu items, building 
 *   `GET /admin/users?q=name-or-email&page=1` - Admin only. Registered customers with `order_count` and delivered `total_spent`.
 *   `GET /health` - No login. Returns 200 when the database answers, 503 otherwise.
 
-Emails are matched case-insensitively at signup and login. After 5 failed logins in 15 minutes for one email from one address, `/login` returns 429 with a `Retry-After` header.
+Emails are matched case-insensitively at signup and login. After 5 failed logins in 15 minutes for one email from one address, `/login` returns 429 with a `Retry-After` header; a successful login resets the count.
 
 ---
 
 ## Tests
 
 ```bash
-pip install pytest
+pip install -r backend/requirements.txt pytest ruff
 python -m pytest backend/tests
+ruff check .
 ```
 
-The tests use a throwaway SQLite file (`FOOD_DB_PATH`). They cover placing orders (which used to fail with a 500 on every request), quantity and price validation, forward-only order status, who may track and rate an order, the CSV export, and (in `test_features.py`) menu filters, order paging, status history, the users list, signup validation, login throttling and `/health`.
+CI (`.github/workflows/ci.yml`) runs the lint and tests, and builds the frontend, on every push and pull request.
+
+The tests use a throwaway SQLite file (`FOOD_DB_PATH`). They cover placing orders (which used to fail with a 500 on every request), quantity and price validation, forward-only order status, who may track and rate an order, the CSV export, and (in `test_features.py`) menu filters, order paging, status history, the users list, signup validation, login throttling and `/health`. `test_hardening.py` covers malformed request bodies, the order list's query count, deleting dishes with order history, and atomic CSV exports.
 
 ## Interface
 
