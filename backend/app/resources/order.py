@@ -6,6 +6,7 @@ from backend.models.models import Order,OrderItem,MenuItem,Users,Rating,OrderSta
 from backend.utils.jwt_utils import admin_required,user_required
 from backend.utils.pagination import page_args,paginate
 from backend.utils.request_data import json_body,text_field
+from sqlalchemy.orm import joinedload,selectinload
 import datetime
 
 STATUSES=['placed','preparing','out_for_delivery','delivered']
@@ -99,8 +100,15 @@ class ViewOrders(Resource):
     def get(self):
         user_id=get_jwt_identity()
         user=Users.query.get(int(user_id))
+        if user is None:
+            return {'message':'account not found, please log in again'},401
 
         query=Order.query if user.role=='admin' else Order.query.filter_by(user_id=int(user_id))
+        # Load items, dishes and customers up front: one query per relationship, not per order.
+        query=query.options(
+            selectinload(Order.order_items).joinedload(OrderItem.menu_item),
+            joinedload(Order.user),
+        )
         status=request.args.get('status')
         if status:
             wanted=status.split(',')

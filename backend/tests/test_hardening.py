@@ -44,3 +44,46 @@ def test_status_update_with_odd_body(client, admin):
                         json={'items': [{'menu_item_id': item}], 'delivery_address': 'x'}).get_json()['order_id']
     for body in (['preparing'], {'status': ['preparing']}):
         assert client.put(f'/admin/orders/{order}/status', headers=admin, json=body).status_code == 400
+
+
+def _count_selects(fn):
+    from sqlalchemy import event
+
+    from backend.run import app
+    from backend.utils.db import db
+    seen = []
+
+    def before(conn, cursor, statement, *args):
+        if statement.lstrip().upper().startswith('SELECT'):
+            seen.append(statement)
+    with app.app_context():
+        engine = db.engine
+    event.listen(engine, 'before_cursor_execute', before)
+    try:
+        fn()
+    finally:
+        event.remove(engine, 'before_cursor_execute', before)
+    return len(seen)
+
+
+def test_order_list_query_count_does_not_grow_with_orders(client, admin):
+    user = customer(client, 'a@example.com')
+    items = [dish(client, admin, name=f'Dish {i}') for i in range(3)]
+    body = {'items': [{'menu_item_id': i} for i in items], 'delivery_address': 'x'}
+    client.post('/orders', headers=user, json=body)
+    one = _count_selects(lambda: client.get('/user/home', headers=admin))
+    for _ in range(5):
+        client.post('/orders', headers=user, json=body)
+    six = _count_selects(lambda: client.get('/user/home', headers=admin))
+    # Used to issue one query for each order's items and one per dish and customer (N+1).
+    assert six == one, (one, six)
+
+
+def test_token_for_a_missing_account_gets_401_not_500(client):
+    from flask_jwt_extended import create_access_token
+
+    from backend.run import app
+    with app.app_context():
+        token = create_access_token(identity='999999')  # e.g. the database was reset after login
+    res = client.get('/user/home', headers={'Authorization': f'Bearer {token}'})
+    assert res.status_code == 401
