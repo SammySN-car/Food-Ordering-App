@@ -14,8 +14,7 @@ class PlaceOrder(Resource):
     @jwt_required()
     @user_required
     def post(self,lot_id=None):
-        # lot_id belongs to the old route shape (/user/book/<id>); it was not accepted,
-        # so every order failed with a 500.
+        # lot_id comes from the old /user/book/<id> route and is ignored.
         user_id=get_jwt_identity()
         data=request.get_json() or {}
         items=data.get('items')
@@ -100,15 +99,11 @@ class ViewOrders(Resource):
 
         all_orders=[]
         for o in orders:
-            items=OrderItem.query.filter_by(order_id=o.id).all()
-            order_items=[]
-            for oi in items:
-                menu_item=MenuItem.query.get(oi.menu_item_id)
-                order_items.append({
-                    'menu_item_name':menu_item.name if menu_item else 'Unknown',
-                    'category':menu_item.category if menu_item else '',
-                    'quantity':oi.quantity,'item_price':oi.item_price
-                })
+            order_items=[{
+                'menu_item_name':oi.menu_item.name if oi.menu_item else 'Unknown',
+                'category':oi.menu_item.category if oi.menu_item else '',
+                'quantity':oi.quantity,'item_price':oi.item_price
+            } for oi in o.order_items]
             all_orders.append({
                 'id':o.id,'user_id':o.user_id,'total_amount':o.total_amount,
                 'status':o.status,'order_timestamp':o.order_timestamp,
