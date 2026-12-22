@@ -87,3 +87,25 @@ def test_token_for_a_missing_account_gets_401_not_500(client):
         token = create_access_token(identity='999999')  # e.g. the database was reset after login
     res = client.get('/user/home', headers={'Authorization': f'Bearer {token}'})
     assert res.status_code == 401
+
+
+def test_deleting_a_dish_does_not_erase_past_orders(client, admin):
+    user = customer(client, 'a@example.com')
+    item = dish(client, admin)
+    order = client.post('/orders', headers=user,
+                        json={'items': [{'menu_item_id': item, 'quantity': 2}], 'delivery_address': 'x'}).get_json()
+    client.put(f"/admin/orders/{order['order_id']}/status", headers=admin, json={'status': 'delivered'})
+    # Used to succeed and cascade-delete the ORDER_ITEM rows: the delivered order lost its items
+    # and its revenue vanished from the admin report.
+    res = client.delete(f'/admin/delete_lot/{item}', headers=admin)
+    assert res.status_code == 409 and 'Switch it off' in res.get_json()['message']
+    orders = client.get('/user/home', headers=user).get_json()['all_orders']
+    assert orders[0]['items'][0]['quantity'] == 2
+    revenue = client.get('/admin/summary', headers=admin).get_json()['category_revenue']
+    assert revenue == [{'category': 'starters', 'revenue': 440}]
+
+
+def test_a_dish_nobody_ordered_can_still_be_deleted(client, admin):
+    item = dish(client, admin)
+    assert client.delete(f'/admin/delete_lot/{item}', headers=admin).status_code == 200
+    assert client.delete(f'/admin/delete_lot/{item}', headers=admin).status_code == 404

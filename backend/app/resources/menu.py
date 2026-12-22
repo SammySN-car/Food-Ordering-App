@@ -2,7 +2,7 @@ from flask_restful import Resource
 from flask import request
 from flask_jwt_extended import jwt_required
 from backend.utils.db import db
-from backend.models.models import MenuItem
+from backend.models.models import MenuItem,OrderItem
 from backend.utils.jwt_utils import admin_required
 from backend.utils.request_data import json_body,optional_text,text_field
 from sqlalchemy import text
@@ -93,6 +93,10 @@ class DeleteMenuItem(Resource):
         obj=MenuItem.query.filter_by(id=item_id).first()
         if not obj:
             return {'message':'item not found'},404
+        # Deleting cascades to ORDER_ITEM, which would strip the dish out of past orders and reports.
+        if OrderItem.query.filter_by(menu_item_id=item_id).first():
+            return {'message':f'{obj.name} is part of past orders, so deleting it would erase it from their '
+                               'history. Switch it off instead.'},409
         db.session.delete(obj)
         db.session.commit()
         return {'message':'menu item deleted successfully'},200
