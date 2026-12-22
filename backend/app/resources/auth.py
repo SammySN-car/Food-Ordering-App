@@ -32,6 +32,7 @@ def _recent_failures(key,now):
 
 class Register(Resource):
     def post(self):
+        """Create a customer account: 400 on missing or invalid fields, 409 if the email is taken."""
         data=request.get_json(silent=True) or {}
         full_name=(data.get('full_name') or '').strip()
         email_id=(data.get('email_id') or '').strip()
