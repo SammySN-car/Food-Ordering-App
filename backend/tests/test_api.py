@@ -7,7 +7,7 @@ import pytest
 os.environ['FOOD_DB_PATH'] = os.path.join(tempfile.mkdtemp(), 'test.db')
 
 from backend.run import app  # noqa: E402  (needs the env var first)
-from backend.models.models import MenuItem, Order, OrderItem, Rating, Users  # noqa: E402
+from backend.models.models import MenuItem, Order, OrderItem, OrderStatusEvent, Rating, Users  # noqa: E402
 from backend.utils.db import db  # noqa: E402
 
 
@@ -15,7 +15,7 @@ from backend.utils.db import db  # noqa: E402
 def client():
     app.config['TESTING'] = True
     with app.app_context():
-        for model in (Rating, OrderItem, Order, MenuItem):
+        for model in (Rating, OrderStatusEvent, OrderItem, Order, MenuItem):
             model.query.delete()
         Users.query.filter(Users.role == 'user').delete()
         db.session.commit()

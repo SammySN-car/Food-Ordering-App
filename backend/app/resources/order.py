@@ -2,12 +2,16 @@ from flask_restful import Resource
 from flask import request
 from flask_jwt_extended import jwt_required,get_jwt_identity
 from backend.utils.db import db
-from backend.models.models import Order,OrderItem,MenuItem,Users,Rating
+from backend.models.models import Order,OrderItem,MenuItem,Users,Rating,OrderStatusEvent
 from backend.utils.jwt_utils import admin_required,user_required
 import datetime
 
 STATUSES=['placed','preparing','out_for_delivery','delivered']
 MAX_QUANTITY=20
+
+
+def _now():
+    return datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
 
 class PlaceOrder(Resource):
@@ -50,11 +54,12 @@ class PlaceOrder(Resource):
         order=Order(
             user_id=int(user_id),
             total_amount=total_amount,
-            order_timestamp=datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            order_timestamp=_now(),
             delivery_address=delivery_address
         )
         db.session.add(order)
         db.session.flush()
+        db.session.add(OrderStatusEvent(order_id=order.id,status='placed',changed_at=order.order_timestamp))
         for item_id,quantity in quantities.items():
             db.session.add(OrderItem(order_id=order.id,menu_item_id=item_id,quantity=quantity,item_price=menu[item_id].price))
         db.session.commit()
@@ -78,9 +83,12 @@ class UpdateOrderStatus(Resource):
         if STATUSES.index(status)<STATUSES.index(order.status):
             return {'message':f'order is already {order.status.replace("_"," ")}'},409
 
-        order.status=status
-        if status=='delivered':
-            order.delivery_timestamp=datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        if status!=order.status:
+            now=_now()
+            order.status=status
+            db.session.add(OrderStatusEvent(order_id=order.id,status=status,changed_at=now))
+            if status=='delivered':
+                order.delivery_timestamp=now
 
         db.session.commit()
         return {'message':'order status updated successfully'},200
@@ -123,4 +131,5 @@ class TrackOrder(Resource):
         # Customers can only track their own orders.
         if not order or not caller or (caller.role!='admin' and caller.id!=order.user_id):
             return {'message':'order not found'},404
-        return {'message':'here is the status','order_id':order.id,'status':order.status},200
+        history=[{'status':e.status,'changed_at':e.changed_at} for e in order.status_events]
+        return {'message':'here is the status','order_id':order.id,'status':order.status,'history':history},200

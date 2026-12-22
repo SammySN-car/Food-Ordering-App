@@ -38,6 +38,7 @@ class Order(db.Model):
 
     order_items=db.relationship('OrderItem',backref='order',cascade='all,delete')
     ratings=db.relationship('Rating',backref='order',cascade='all,delete')
+    status_events=db.relationship('OrderStatusEvent',backref='order',cascade='all,delete',order_by='OrderStatusEvent.id')
 
     __table_args__=(
         db.Index('ix_orders_user_id','user_id'),
@@ -69,3 +70,11 @@ class Rating(db.Model):
         db.Index('ix_rating_order_id','order_id'),
         db.Index('ix_rating_user_id','user_id'),
     )
+
+class OrderStatusEvent(db.Model):
+    """One row per status an order has been in, so customers can see when each step happened."""
+    __tablename__='ORDER_STATUS_EVENT'
+    id=db.Column(db.Integer,primary_key=True,autoincrement=True)
+    order_id=db.Column(db.Integer,db.ForeignKey('ORDERS.id',ondelete='CASCADE'),nullable=False,index=True)
+    status=db.Column(db.String,nullable=False)
+    changed_at=db.Column(db.String,nullable=False)
