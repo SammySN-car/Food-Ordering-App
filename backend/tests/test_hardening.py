@@ -109,3 +109,24 @@ def test_a_dish_nobody_ordered_can_still_be_deleted(client, admin):
     item = dish(client, admin)
     assert client.delete(f'/admin/delete_lot/{item}', headers=admin).status_code == 200
     assert client.delete(f'/admin/delete_lot/{item}', headers=admin).status_code == 404
+
+
+def test_successful_login_resets_the_failure_count(client):
+    customer(client, 'typo@example.com')
+    wrong = {'email_id': 'typo@example.com', 'password': 'nope'}
+    for _ in range(4):
+        assert client.post('/login', json=wrong).status_code == 401
+    assert client.post('/login', json={'email_id': 'typo@example.com', 'password': 'pw'}).status_code == 200
+    # Used to count the four earlier typos too, locking the user out for 15 minutes on the next one.
+    assert client.post('/login', json=wrong).status_code == 401
+    assert client.post('/login', json={'email_id': 'typo@example.com', 'password': 'pw'}).status_code == 200
+
+
+def test_failed_login_tracking_is_bounded(client, monkeypatch):
+    from backend.app.resources import auth
+    from backend.run import app
+    monkeypatch.setitem(app.config, 'LOGIN_TRACKED_MAX', 50)
+    monkeypatch.setitem(app.config, 'LOGIN_WINDOW_SECONDS', 0)  # every earlier failure is already stale
+    for i in range(200):
+        client.post('/login', json={'email_id': f'nobody{i}@example.com', 'password': 'x'})
+    assert len(auth._failed_logins) <= 51

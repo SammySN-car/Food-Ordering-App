@@ -13,6 +13,7 @@ from backend.utils.request_data import json_body,optional_text,text_field
 EMAIL_RE=re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 LOGIN_MAX_FAILURES=5
 LOGIN_WINDOW_SECONDS=15*60
+LOGIN_TRACKED_MAX=10000
 
 # (client address, email) -> times of recent failed logins. In-process only, which is enough
 # to slow password guessing against this single-process app.
@@ -29,6 +30,15 @@ def _recent_failures(key,now):
     if recent:
         _failed_logins[key]=recent
     return recent,window
+
+
+def _record_failure(key,now,window):
+    _failed_logins.setdefault(key,[]).append(now)
+    # Entries are otherwise only cleaned when the same (address, email) tries again, so guesses
+    # against many different emails would grow this dict without bound.
+    if len(_failed_logins)>current_app.config.get('LOGIN_TRACKED_MAX',LOGIN_TRACKED_MAX):
+        for stale in [k for k,times in _failed_logins.items() if now-times[-1]>=window]:
+            del _failed_logins[stale]
 
 
 class Register(Resource):
@@ -83,8 +93,9 @@ class Login(Resource):
 
         user=_find_user(email_id)
         if not user or not check_password_hash(user.password,password):
-            _failed_logins.setdefault(key,[]).append(now)
+            _record_failure(key,now,window)
             return {"message":'wrong details'},401
+        _failed_logins.pop(key,None)
 
         access_token=create_access_token(identity=str(user.id),expires_delta=datetime.timedelta(days=1))
 
