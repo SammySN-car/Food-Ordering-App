@@ -1,28 +1,59 @@
 from backend.utils.db import db
-from flask import request
+from flask import current_app, request
 from flask_restful import Resource
+from sqlalchemy import func
 from werkzeug.security import generate_password_hash,check_password_hash
 import datetime
+import re
+import time
 from flask_jwt_extended import create_access_token
 from backend.models.models import Users
 
+EMAIL_RE=re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+LOGIN_MAX_FAILURES=5
+LOGIN_WINDOW_SECONDS=15*60
+
+# (client address, email) -> times of recent failed logins. In-process only, which is enough
+# to slow password guessing against this single-process app.
+_failed_logins={}
+
+
+def _find_user(email_id):
+    return Users.query.filter(func.lower(Users.email_id)==email_id.lower()).first()
+
+
+def _recent_failures(key,now):
+    window=current_app.config.get('LOGIN_WINDOW_SECONDS',LOGIN_WINDOW_SECONDS)
+    recent=[t for t in _failed_logins.pop(key,[]) if now-t<window]
+    if recent:
+        _failed_logins[key]=recent
+    return recent,window
+
+
 class Register(Resource):
     def post(self):
-        data=request.get_json()
-        full_name=data.get('full_name')
-        email_id=data.get('email_id')
+        data=request.get_json(silent=True) or {}
+        full_name=(data.get('full_name') or '').strip()
+        email_id=(data.get('email_id') or '').strip()
         password=data.get('password')
         phone=data.get('phone')
-        address=data.get('address')
+        address=(data.get('address') or '').strip()
         pincode=data.get('pincode')
 
         if not all([full_name,email_id,password,address,pincode]):
             return {'message':'Require all details'},400
-        
-        userd=Users.query.filter_by(email_id=email_id).first()
-        if userd:
+        if not EMAIL_RE.match(email_id):
+            return {'message':'enter a valid email address'},400
+        try:
+            pincode=int(pincode)
+        except (TypeError,ValueError):
+            return {'message':'pincode must be a number'},400
+        if pincode<=0:
+            return {'message':'pincode must be a number'},400
+
+        if _find_user(email_id):
             return {"message":'User already exist'},409
-        
+
         hashed_password=generate_password_hash(password)
         uses=Users(
             full_name=full_name,email_id=email_id,password=hashed_password,phone=phone,address=address,pincode=pincode
@@ -31,23 +62,28 @@ class Register(Resource):
         db.session.commit()
 
         return {'message':'registered successfully'},201
-    
+
 class Login(Resource):
     def post(self):
-        data=request.get_json()
-        email_id=data.get('email_id')
+        data=request.get_json(silent=True) or {}
+        email_id=(data.get('email_id') or '').strip()
         password=data.get('password')
 
         if not all([email_id,password]):
             return {'message':'require all details'},400
-        
-        user=Users.query.filter_by(email_id=email_id).first()
-        if not user:
+
+        key=(request.remote_addr,email_id.lower())
+        now=time.monotonic()
+        recent,window=_recent_failures(key,now)
+        if len(recent)>=current_app.config.get('LOGIN_MAX_FAILURES',LOGIN_MAX_FAILURES):
+            retry_after=int(window-(now-recent[0]))+1
+            return {'message':'too many failed logins, try again later'},429,{'Retry-After':str(retry_after)}
+
+        user=_find_user(email_id)
+        if not user or not check_password_hash(user.password,password):
+            _failed_logins.setdefault(key,[]).append(now)
             return {"message":'wrong details'},401
-        
-        if not check_password_hash(user.password,password):
-            return {"message":'wrong details'},401
-        
+
         access_token=create_access_token(identity=str(user.id),expires_delta=datetime.timedelta(days=1))
-        
+
         return {'message':'logged in','token':access_token,'role':user.role,'id':user.id},200

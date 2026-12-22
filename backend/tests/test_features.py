@@ -107,3 +107,28 @@ def test_only_the_admin_can_list_users(client):
     user = customer(client, 'a@example.com')
     assert client.get('/admin/users', headers=user).status_code == 403
     assert client.get('/admin/users').status_code == 401
+
+
+def test_registration_validates_email_and_pincode(client):
+    base = {'full_name': 'A', 'password': 'pw', 'address': '1 Road', 'pincode': 400001}
+    assert client.post('/register', json={**base, 'email_id': 'not-an-email'}).status_code == 400
+    assert client.post('/register', json={**base, 'email_id': 'a@example.com', 'pincode': 'abc'}).status_code == 400
+    assert client.post('/register', data='null', content_type='application/json').status_code == 400
+    assert client.post('/register', json={**base, 'email_id': 'a@example.com'}).status_code == 201
+    assert client.post('/register', json={**base, 'email_id': 'A@Example.com'}).status_code == 409
+
+
+def test_login_ignores_email_case(client):
+    customer(client, 'case@example.com')
+    assert client.post('/login', json={'email_id': 'CASE@example.com', 'password': 'pw'}).status_code == 200
+    assert client.post('/login', json={'email_id': 'admin@gmail.com', 'password': 'admin'}).status_code == 200
+
+
+def test_repeated_failed_logins_are_throttled(client):
+    customer(client, 'locked@example.com')
+    wrong = {'email_id': 'locked@example.com', 'password': 'nope'}
+    for _ in range(5):
+        assert client.post('/login', json=wrong).status_code == 401
+    blocked = client.post('/login', json={'email_id': 'locked@example.com', 'password': 'pw'})
+    assert blocked.status_code == 429 and int(blocked.headers['Retry-After']) > 0
+    assert client.post('/login', json={'email_id': 'other@example.com', 'password': 'x'}).status_code == 401  # others unaffected
